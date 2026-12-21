@@ -19,6 +19,7 @@ export const PUBLIC_ROUTES = [
   "/reporter/",
   "/reporters/",
   "/settings/",
+  "/stake/",
   "/history/",
 ] as const;
 
