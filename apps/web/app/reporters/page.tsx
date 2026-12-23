@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ago, shortAddress, type IndexerReporter } from "@plimsoll/sdk";
 import { Breadcrumb } from "@/components/Breadcrumb";
+import { CsvExportButton } from "@/components/CsvExportButton";
 import { CopyButton, Skeleton, nowSecs } from "@/components/ui";
 import { EXTERNAL_REL, config, explorer } from "@/lib/config";
 import { indexer, loadReporters } from "@/lib/data";
@@ -39,6 +40,10 @@ function formatStake(stroops: string | undefined): string {
   return `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} XLM`;
 }
 
+function reporterName(r: IndexerReporter): string {
+  return r.name || shortAddress(r.address, 6);
+}
+
 function SortTh({
   col,
   label,
@@ -62,7 +67,7 @@ function SortTh({
       title={tooltip}
       aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}
     >
-      <button className="sort-btn" onClick={() => onSort(col)}>
+      <button type="button" className="sort-btn" onClick={() => onSort(col)}>
         {label}
         {arrow}
       </button>
@@ -116,28 +121,34 @@ function ReporterTable({ group, now }: { group: ReporterGroup; now: number }) {
       a.address.localeCompare(b.address) * sign
     );
   });
-  const virtual = useVirtualWindow(rows.length, 56);
+  const {
+    ref: virtualRef,
+    range: virtualRange,
+    onScroll: virtualOnScroll,
+    onFocusCapture: virtualOnFocusCapture,
+    onBlurCapture: virtualOnBlurCapture,
+  } = useVirtualWindow(rows.length, 56);
   const windowed = rows.length > 80;
-  const first = windowed ? virtual.range.start : 0;
-  const last = windowed ? virtual.range.end : rows.length;
+  const first = windowed ? virtualRange.start : 0;
+  const last = windowed ? virtualRange.end : rows.length;
   const visibleRows = rows.slice(first, last);
   const columns = hasExtended ? 7 : 3;
 
   return (
     <div
-      ref={virtual.ref}
+      ref={virtualRef}
       className={`table-wrap${windowed ? " virtualized-scroll virtualized-table" : ""}`}
-      onScroll={windowed ? virtual.onScroll : undefined}
+      onScroll={windowed ? virtualOnScroll : undefined}
       onFocusCapture={
         windowed
           ? (event) => {
               if (event.target instanceof Element && event.target.closest("tbody")) {
-                virtual.onFocusCapture();
+                virtualOnFocusCapture();
               }
             }
           : undefined
       }
-      onBlurCapture={windowed ? virtual.onBlurCapture : undefined}
+      onBlurCapture={windowed ? virtualOnBlurCapture : undefined}
     >
       <table aria-rowcount={windowed ? rows.length + 1 : undefined}>
         <caption className="sr-only">
@@ -194,9 +205,9 @@ function ReporterTable({ group, now }: { group: ReporterGroup; now: number }) {
           </tr>
         </thead>
         <tbody>
-          {windowed && virtual.range.top > 0 ? (
+          {windowed && virtualRange.top > 0 ? (
             <tr aria-hidden="true">
-              <td colSpan={columns} style={{ height: virtual.range.top, padding: 0, border: 0 }} />
+              <td colSpan={columns} style={{ height: virtualRange.top, padding: 0, border: 0 }} />
             </tr>
           ) : null}
           {visibleRows.map((reporter, index) => {
@@ -250,11 +261,11 @@ function ReporterTable({ group, now }: { group: ReporterGroup; now: number }) {
               </tr>
             );
           })}
-          {windowed && virtual.range.bottom > 0 ? (
+          {windowed && virtualRange.bottom > 0 ? (
             <tr aria-hidden="true">
               <td
                 colSpan={columns}
-                style={{ height: virtual.range.bottom, padding: 0, border: 0 }}
+                style={{ height: virtualRange.bottom, padding: 0, border: 0 }}
               />
             </tr>
           ) : null}
@@ -450,18 +461,42 @@ export default function ReportersPage() {
         </div>
       ) : null}
 
-      {groups.map((group) => (
-        <section key={group.role} className="mt" aria-labelledby={`role-${group.role}`}>
-          <div className="spread">
-            <h2 id={`role-${group.role}`} style={{ margin: 0 }}>
-              {group.heading}
-            </h2>
-            <span className="sub">{group.reporters.length} registered</span>
-          </div>
-          <p className="sub">{group.description}</p>
-          <ReporterTable group={group} now={now} />
-        </section>
-      ))}
+      {groups.map((group) => {
+        const rows = group.reporters.map((r) => {
+          const at = updatedAt(r.updated_at);
+          return {
+            role: group.heading,
+            name: reporterName(r),
+            address: r.address,
+            stake: formatStake(r.stake),
+            reports: r.reports !== undefined ? r.reports.toLocaleString() : "—",
+            disputes: r.disputes !== undefined ? r.disputes.toLocaleString() : "—",
+            reputation: reputationText(r),
+            lastUpdate: at ? new Date(at.epoch * 1000).toISOString().slice(0, 10) : "—",
+          };
+        });
+        return (
+          <section key={group.role} className="mt" aria-labelledby={`role-${group.role}`}>
+            <div className="spread">
+              <div>
+                <h2 id={`role-${group.role}`} style={{ margin: 0 }}>
+                  {group.heading}
+                </h2>
+              </div>
+              <div className="row" style={{ gap: 8 }}>
+                <CsvExportButton
+                  rows={rows}
+                  filename={`plimsoll-reporters-${group.role}`}
+                  label="Export CSV"
+                />
+              </div>
+              <span className="sub">{group.reporters.length} registered</span>
+            </div>
+            <p className="sub">{group.description}</p>
+            <ReporterTable group={group} now={now} />
+          </section>
+        );
+      })}
     </>
   );
 }

@@ -62,13 +62,13 @@ describe("resolveWalletNetworkPassphrase", () => {
       code: -3,
       message: 'xBull does not support the "getNetwork" function',
     };
-    const module = {
+    const walletModule = {
       getNetwork: async () => {
         throw unavailable;
       },
     } as unknown as ModuleInterface;
 
-    await expect(walletNetworkPassphrase(module, "xBull")).resolves.toBe(
+    await expect(walletNetworkPassphrase(walletModule, "xBull")).resolves.toBe(
       config.network.networkPassphrase,
     );
   });
@@ -89,13 +89,13 @@ describe("resolveWalletNetworkPassphrase", () => {
   });
 
   it("does not treat unrelated network lookup failures as unsupported detection", async () => {
-    const module = {
+    const walletModule = {
       getNetwork: async () => {
         throw new Error("Wallet is temporarily unavailable");
       },
     } as unknown as ModuleInterface;
 
-    await expect(walletNetworkPassphrase(module, "Freighter")).rejects.toThrow(
+    await expect(walletNetworkPassphrase(walletModule, "Freighter")).rejects.toThrow(
       /temporarily unavailable/i,
     );
   });
