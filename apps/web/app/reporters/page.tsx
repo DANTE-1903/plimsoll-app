@@ -67,7 +67,7 @@ function SortTh({
       title={tooltip}
       aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}
     >
-      <button className="sort-btn" onClick={() => onSort(col)}>
+      <button type="button" className="sort-btn" onClick={() => onSort(col)}>
         {label}
         {arrow}
       </button>
