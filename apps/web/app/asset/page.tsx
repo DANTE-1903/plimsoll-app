@@ -102,8 +102,15 @@ function AssetDetail() {
   return <AssetContent key={query.ok ? query.sac : ""} query={query} tab={tab} />;
 }
 
-
-function TabNav({ tabs, active, onTabChange }: { tabs: Record<string, string>; active: string; onTabChange: (tab: string) => void }) {
+function TabNav({
+  tabs,
+  active,
+  onTabChange,
+}: {
+  tabs: Record<string, string>;
+  active: string;
+  onTabChange: (tab: string) => void;
+}) {
   return (
     <div className="tab-nav" style={{ display: "flex", gap: 8, marginBottom: 24 }}>
       {Object.entries(tabs).map(([key, label]) => (
@@ -131,6 +138,15 @@ function AssetContent({ query, tab }: { query: ReturnType<typeof assetFromSearch
   const [disputeSubmitting, setDisputeSubmitting] = useState(false);
   const [disputeError, setDisputeError] = useState<string | null>(null);
   const [disputeNotice, setDisputeNotice] = useState<string | null>(null);
+  const tabNames = {
+    reports: "Reports",
+    details: "Details",
+    supply: "Supply",
+  };
+  const tabKey = typeof tab !== "undefined" ? tab : "reports";
+  const [activeTab, setActiveTab] = useState(
+    tabNames[tabKey as keyof typeof tabNames] || tabNames.reports,
+  );
 
   const handleConfirmDispute = async () => {
     if (!disputeReport) return;
@@ -320,13 +336,6 @@ function AssetContent({ query, tab }: { query: ReturnType<typeof assetFromSearch
   const c = asset.coverage;
   const status = statusOf(c?.bps, c?.reportAsOf, c?.supplyPostedAt, now);
   const tiers = [Tier.AuditorSigned, Tier.IssuerSigned, Tier.Transcribed];
-  const tabKey = typeof tab !== "undefined" ? tab : "reports";
-  const tabNames = {
-    reports: "Reports",
-    details: "Details",
-    supply: "Supply",
-  };
-  const [activeTab, setActiveTab] = useState(tabNames[tabKey as keyof typeof tabNames] || tabNames.reports);
 
   const setTab = (tabKey: string) => {
     const url = new URL(window.location.href);
