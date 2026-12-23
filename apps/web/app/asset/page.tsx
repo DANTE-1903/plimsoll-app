@@ -29,6 +29,7 @@ import {
   HashVerificationStatus,
   Skeleton,
   Stat,
+  StatusDot,
   StatusPill,
   TierLegend,
   TierPill,
@@ -377,6 +378,7 @@ function AssetContent({ query, tab }: { query: ReturnType<typeof assetFromSearch
             onRefresh={refresh}
           />
           <div className="row">
+            <StatusDot status={status} />
             <StatusPill status={status} />
             {c ? <TierPill tier={c.tier} /> : null}
             <Link
@@ -974,8 +976,8 @@ function SupplySection({
         <a className="mono" href={explorer.account(poster)} target="_blank" rel="noreferrer">
           {shortAddress(poster)}
         </a>{" "}
-        <CopyButton value={poster} label="supply poster address" variant="icon" />. Breakdown hash <code className="break">{hash}</code>{" "}
-        <CopyButton value={hash} label="breakdown hash" />
+        <CopyButton value={poster} label="supply poster address" variant="icon" />. Breakdown hash{" "}
+        <code className="break">{hash}</code> <CopyButton value={hash} label="breakdown hash" />
       </p>
       {breakdown ? (
         <div className="table-wrap">
