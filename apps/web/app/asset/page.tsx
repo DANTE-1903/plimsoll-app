@@ -29,6 +29,7 @@ import {
   HashVerificationStatus,
   Skeleton,
   Stat,
+  StatusDot,
   StatusPill,
   TierLegend,
   TierPill,
@@ -62,15 +63,12 @@ import { useRefreshIntervalSetting } from "@/lib/refresh-interval";
 import { RefreshControls } from "@/components/RefreshControls";
 import { HistoryChart, type HistoryPoint } from "@/components/HistoryChart";
 import {
-  THRESHOLD_PRESETS_BPS,
+  addWatch,
+  coverageDroppedBelow,
   isWatching,
   notifyIfUnder,
-  parseThresholdPct,
   removeWatch,
   requestNotificationPermission,
-  setWatchThreshold,
-  thresholdPctLabel,
-  watchThreshold,
 } from "@/lib/watchlist";
 import { useAutoRefresh } from "@/lib/refresh";
 import {
@@ -345,6 +343,7 @@ function AssetContent({ query }: { query: ReturnType<typeof assetFromSearch> }) 
             onRefresh={refresh}
           />
           <div className="row">
+            <StatusDot status={status} />
             <StatusPill status={status} />
             {c ? <TierPill tier={c.tier} /> : null}
             <Link
@@ -592,9 +591,12 @@ function AssetContent({ query }: { query: ReturnType<typeof assetFromSearch> }) 
 function Provenance({ view }: { view: { txHash?: string; origin: Origin } }) {
   if (view.txHash) {
     return (
-      <a href={explorer.tx(view.txHash)} target="_blank" rel="noreferrer">
-        transaction
-      </a>
+      <>
+        <a href={explorer.tx(view.txHash)} target="_blank" rel="noreferrer">
+          transaction
+        </a>{" "}
+        <CopyButton value={view.txHash} label="transaction hash" variant="icon" />
+      </>
     );
   }
   if (view.origin === "chain") return <>read from contract state, no transaction recorded</>;
@@ -936,9 +938,9 @@ function SupplySection({
         Posted by {posterName ? `${posterName}, ` : null}
         <a className="mono" href={explorer.account(poster)} target="_blank" rel="noreferrer">
           {shortAddress(poster)}
-        </a>
-        . Breakdown hash <code className="break">{hash}</code>{" "}
-        <CopyButton value={hash} label="breakdown hash" />
+        </a>{" "}
+        <CopyButton value={poster} label="supply poster address" variant="icon" />. Breakdown hash{" "}
+        <code className="break">{hash}</code> <CopyButton value={hash} label="breakdown hash" />
       </p>
       {breakdown ? (
         <div className="table-wrap">
@@ -1219,100 +1221,57 @@ function WatchButton({ sac, code, bps, status }: WatchButtonProps) {
     if (typeof window === "undefined") return false;
     return isWatching(sac);
   });
-  const [thresholdBps, setThresholdBps] = useState<number>(() =>
-    typeof window === "undefined" ? 10_000 : (watchThreshold(sac) ?? 10_000),
-  );
-  const [customPct, setCustomPct] = useState("");
-  const [thresholdError, setThresholdError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const previousStatus = useRef<WatchButtonProps["status"] | undefined>(undefined);
 
-  const applyThreshold = useCallback(
-    async (nextBps: number) => {
-      const granted = await requestNotificationPermission();
-      setWatchThreshold(sac, code, nextBps);
-      setThresholdBps(nextBps);
-      setWatching(true);
-      setThresholdError(null);
-      if (granted && bps != null) notifyIfUnder(sac, code, bps, status);
-    },
-    [sac, code, bps, status],
-  );
+  useEffect(() => {
+    if (watching && coverageDroppedBelow(previousStatus.current, status) && bps != null) {
+      notifyIfUnder(sac, code, bps, status);
+    }
+    previousStatus.current = status;
+  }, [watching, sac, code, bps, status]);
 
   const toggle = useCallback(async () => {
     if (watching) {
       removeWatch(sac);
       setWatching(false);
+      setNotice("Removed from your browser watchlist.");
     } else {
-      await applyThreshold(thresholdBps);
+      const granted = await requestNotificationPermission();
+      addWatch({ sac, code, thresholdBps: 10_000 });
+      setWatching(true);
+      setNotice(
+        granted
+          ? "Added to your browser watchlist. You will be notified when coverage falls below 100%."
+          : "Added to your browser watchlist, but browser notifications are unavailable or blocked.",
+      );
+      if (granted && bps != null) {
+        notifyIfUnder(sac, code, bps, status);
+      }
     }
-  }, [watching, sac, applyThreshold, thresholdBps]);
+  }, [watching, sac, code, bps, status]);
 
   return (
-    <div style={{ marginBottom: 8 }}>
+    <>
       <button
         type="button"
         className="secondary"
         onClick={() => void toggle()}
         aria-pressed={watching}
+        style={{ marginBottom: 8 }}
         title={
           watching
             ? "Remove from watchlist"
-            : `Watch this asset — alert below ${thresholdPctLabel(thresholdBps)} coverage`
+            : "Watch this asset — get a browser notification when coverage drops below 100%"
         }
       >
-        {watching ? `★ Watching · alert below ${thresholdPctLabel(thresholdBps)}` : "☆ Watch"}
+        {watching ? "★ Watching" : "☆ Watch"}
       </button>
-      <div
-        role="group"
-        aria-label={`Personal coverage alert threshold for ${code}`}
-        className="row"
-        style={{ marginTop: 8 }}
-      >
-        <span className="sub">Alert below:</span>
-        {THRESHOLD_PRESETS_BPS.map((preset) => (
-          <button
-            key={preset}
-            type="button"
-            className="secondary"
-            aria-pressed={watching && thresholdBps === preset}
-            onClick={() => void applyThreshold(preset)}
-          >
-            {thresholdPctLabel(preset)}
-          </button>
-        ))}
-        <label>
-          <span className="sr-only">Custom threshold percent for {code}</span>
-          <input
-            inputMode="decimal"
-            value={customPct}
-            onChange={(e) => setCustomPct(e.target.value)}
-            placeholder="97.5%"
-            style={{ width: 90 }}
-            aria-invalid={thresholdError !== null}
-          />
-        </label>
-        <button
-          type="button"
-          className="secondary"
-          onClick={() => {
-            try {
-              void applyThreshold(parseThresholdPct(customPct));
-            } catch (e) {
-              setThresholdError(e instanceof Error ? e.message : String(e));
-            }
-          }}
-        >
-          Set threshold
-        </button>
-      </div>
-      {thresholdError ? (
-        <p className="field-error" role="alert">
-          {thresholdError}
+      {notice ? (
+        <p className="sub" role="status" aria-live="polite">
+          {notice}
         </p>
       ) : null}
-      <p className="sub">
-        Personal threshold stored in this browser ({thresholdBps.toLocaleString()} bps). Alerts fire
-        while this site is open and notification permission is granted.
-      </p>
-    </div>
+    </>
   );
 }
